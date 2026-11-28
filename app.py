@@ -17,7 +17,7 @@ st.markdown("""
 .subtitle {color:#66788A;margin-bottom:1.2rem}
 div[data-testid="stMetric"] {background:#FFFFFF;border:1px solid #E7ECF2;padding:16px;border-radius:12px}
 div[data-testid="stMetricLabel"] {color:#66788A}
-div[data-testid="stMetricValue"] {color:#173B57;font-size:1.45rem;white-space:nowrap}
+div[data-testid="stMetricValue"] {color:#173B57}
 </style>
 """, unsafe_allow_html=True)
 
@@ -31,12 +31,13 @@ def load_data(path):
     missing = [c for c in REQUIRED if c not in data.columns]
     if missing:
         raise ValueError("Missing required columns: " + ", ".join(missing))
-    data["timestamp"] = pd.to_datetime(data["timestamp"], errors="coerce")
-    for col in REQUIRED[1:]:
-        data[col] = pd.to_numeric(data[col], errors="coerce")
-    data = data.dropna(subset=REQUIRED).sort_values("timestamp").reset_index(drop=True)
+    # Match the notebook: validate without changing or dropping records.
+    if data[REQUIRED].isna().any().any():
+        raise ValueError("Missing values found; the original notebook expects complete data.")
+    data["timestamp"] = pd.to_datetime(data["timestamp"])
+    data = data.sort_values("timestamp")
     if data.empty:
-        raise ValueError("No valid records remain after cleaning.")
+        raise ValueError("Dataset is empty.")
     return data
 
 @st.cache_resource
@@ -109,13 +110,11 @@ if page == "Dashboard Overview":
     c3.metric("Highest Consumption", kwh(view["energy_consumption_kWh"].max()))
     c4.metric("Average Future Consumption", kwh(view["future_consumption_kWh"].mean()))
     st.subheader("Historical Consumption")
-    time_fig = make_time_chart(view)
-    st.pyplot(time_fig, width="stretch")
-    plt.close(time_fig)
+    st.pyplot(make_time_chart(view), use_container_width=True)
     left, right = st.columns(2)
     with left:
         st.markdown("**Average actual vs. future consumption**")
-        st.bar_chart(view[["energy_consumption_kWh", "future_consumption_kWh"]].mean(), width="stretch")
+        st.bar_chart(view[["energy_consumption_kWh", "future_consumption_kWh"]].mean())
     with right:
         st.markdown("**Dataset information**")
         st.write(f"Date range: {view.timestamp.min():%Y-%m-%d} to {view.timestamp.max():%Y-%m-%d}")
@@ -123,7 +122,7 @@ if page == "Dashboard Overview":
         st.write(f"Missing values after cleaning: {int(view[REQUIRED].isna().sum().sum())}")
         st.write("Sampling interval stated in report: 5 minutes")
     with st.expander("Preview dataset"):
-        st.dataframe(view.head(20), width="stretch", hide_index=True)
+        st.dataframe(view.head(20), use_container_width=True, hide_index=True)
 
 elif page == "Energy Analysis":
     st.subheader("Historical Energy Analysis")
@@ -140,9 +139,7 @@ elif page == "Energy Analysis":
         a.metric("Average Usage", kwh(analysis.energy_consumption_kWh.mean()))
         b.metric("Minimum Usage", kwh(analysis.energy_consumption_kWh.min()))
         c.metric("Maximum Usage", kwh(analysis.energy_consumption_kWh.max()))
-        time_fig = make_time_chart(analysis)
-        st.pyplot(time_fig, width="stretch")
-        plt.close(time_fig)
+        st.pyplot(make_time_chart(analysis), use_container_width=True)
         st.markdown("**Consumption distribution**")
         fig, ax = plt.subplots(figsize=(10, 3.5))
         ax.hist(analysis.energy_consumption_kWh, bins=25, color="#67AEB0", edgecolor="white")
@@ -150,7 +147,7 @@ elif page == "Energy Analysis":
         ax.set_ylabel("Number of readings")
         ax.grid(axis="y", alpha=.2)
         fig.tight_layout()
-        st.pyplot(fig, width="stretch")
+        st.pyplot(fig, use_container_width=True)
         plt.close(fig)
 
 elif page == "Prediction Engine":
@@ -163,7 +160,7 @@ elif page == "Prediction Engine":
                                     step=0.01, format="%.4f")
         household = col2.selectbox("Household ID", households)
         submitted = st.form_submit_button("Predict Future Consumption", type="primary",
-                                          width="stretch")
+                                          use_container_width=True)
     if submitted:
         sample = pd.DataFrame({"energy_consumption_kWh": [current], "household_id": [household]})
         prediction = float(model.predict(sample)[0])
@@ -181,8 +178,8 @@ elif page == "Model Performance":
     st.subheader("Machine Learning Model Performance")
     a, b = st.columns(2)
     a.metric("R² Score", f"{model_r2:.4f}")
-    b.metric("Mean Squared Error", f"{model_mse:.6f}")
-    st.info("Metrics are recalculated from the loaded dataset using the report's 80/20 split and random_state=42.")
+    b.metric("Mean Squared Error", f"{model_mse:.9f}")
+    st.info("Metrics are recalculated from the loaded dataset using the original notebook's preprocessing, 80/20 split and random_state=42.")
     st.markdown("**Actual vs. predicted values (test set)**")
     results = pd.DataFrame({"Actual": np.asarray(y_test), "Predicted": np.asarray(y_pred)}).reset_index(drop=True)
     fig, ax = plt.subplots(figsize=(9, 4))
@@ -193,16 +190,16 @@ elif page == "Model Performance":
     ax.grid(True, alpha=.2)
     ax.legend(frameon=False)
     fig.tight_layout()
-    st.pyplot(fig, width="stretch")
+    st.pyplot(fig, use_container_width=True)
     plt.close(fig)
     st.markdown("**Model coefficients**")
     st.dataframe(pd.DataFrame({
         "Feature": ["energy_consumption_kWh", "household_id"],
         "Coefficient": model.coef_
-    }), width="stretch", hide_index=True)
+    }), use_container_width=True, hide_index=True)
     st.write(f"Intercept: {model.intercept_:.6f}")
     with st.expander("View test-set predictions"):
-        st.dataframe(results, width="stretch", hide_index=True)
+        st.dataframe(results, use_container_width=True, hide_index=True)
 
 st.markdown("---")
 st.caption("IT351 | IoT Smart Home Energy Consumption Prediction Dashboard")
